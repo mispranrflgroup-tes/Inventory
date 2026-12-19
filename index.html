@@ -6026,7 +6026,7 @@
             return '<div class="perm-tags-wrap">' + chips.join('') + '</div>';
         }
 
-        function createNewUser(e) {
+        async function createNewUser(e) {
             e.preventDefault();
             const fullName = document.getElementById('newFullName').value.trim();
             const username = document.getElementById('newUsername').value.trim();
@@ -6049,16 +6049,25 @@
                 return;
             }
 
-            makeCredential(password).then(cred => db.ref('users/' + username).set({ username, passwordHash: cred.hash, passwordSalt: cred.salt, fullName, role, allowedMenus, menuActionPermissions, canViewStockCtn }));
-            document.getElementById('newFullName').value = '';
-            document.getElementById('newUsername').value = '';
-            document.getElementById('newPassword').value = '';
-            document.getElementById('newUserRole').value = 'staff';
-            setCheckedMenus('newUserMenuPerm', ['entryTab']);
-            setMenuActionCheckboxes('newUserMenuActionPerm', null);
-            syncAllMenuActionRows('newUserMenuPerm');
-            document.getElementById('newUserCanViewStockCtn').checked = false;
-            alert('নতুন ইউজার ও মেনু ভিত্তিক পারমিশন সফলভাবে সেভ হয়েছে!');
+            const submitButton = e.submitter || document.querySelector('#userCreateForm button[type="submit"]');
+            if (submitButton) submitButton.disabled = true;
+            try {
+                const cred = await makeCredential(password);
+                await db.ref('users/' + username).set({ username, passwordHash: cred.hash, passwordSalt: cred.salt, fullName, role, allowedMenus, menuActionPermissions, canViewStockCtn });
+                document.getElementById('newFullName').value = '';
+                document.getElementById('newUsername').value = '';
+                document.getElementById('newPassword').value = '';
+                document.getElementById('newUserRole').value = 'staff';
+                setCheckedMenus('newUserMenuPerm', ['entryTab']);
+                setMenuActionCheckboxes('newUserMenuActionPerm', null);
+                syncAllMenuActionRows('newUserMenuPerm');
+                document.getElementById('newUserCanViewStockCtn').checked = false;
+                alert('নতুন ইউজার ও মেনু ভিত্তিক পারমিশন সফলভাবে সেভ হয়েছে!');
+            } catch (err) {
+                alert('নতুন User সেভ হয়নি: ' + (err && err.message ? err.message : 'Firebase Database error'));
+            } finally {
+                if (submitButton) submitButton.disabled = false;
+            }
         }
 
         function renderUsers() {
@@ -6097,7 +6106,7 @@
             document.getElementById('editUserModal').style.display = 'flex';
         }
 
-        function saveEditedUser() {
+        async function saveEditedUser() {
             const username = document.getElementById('editUserOriginalUsername').value;
             const fullName = document.getElementById('editUserFullName').value.trim();
             const password = document.getElementById('editUserPassword').value.trim();
@@ -6115,7 +6124,9 @@
             const credPromise = password
                 ? makeCredential(password).then(c => ({ passwordHash: c.hash, passwordSalt: c.salt, password: null }))
                 : Promise.resolve({});
-            credPromise.then(extra => db.ref('users/' + username).update({ ...baseUpdate, ...extra })).then(() => {
+            try {
+                const extra = await credPromise;
+                await db.ref('users/' + username).update({ ...baseUpdate, ...extra });
                 if (currentUser && currentUser.username === username) {
                     currentUser = { ...currentUser, fullName, role, allowedMenus, menuActionPermissions, canViewStockCtn };
                     safeStorageSet('session', 'inv_currentUser', sessionUserJSON(currentUser));
@@ -6126,13 +6137,22 @@
                     renderMasterItems();
                     renderStockItems();
                 }
-            });
-            closeModal('editUserModal');
+                closeModal('editUserModal');
+                alert('User Permission সফলভাবে আপডেট হয়েছে।');
+            } catch (err) {
+                alert('User Permission আপডেট হয়নি: ' + (err && err.message ? err.message : 'Firebase Database error'));
+            }
         }
 
-        function deleteUser(username) {
+        async function deleteUser(username) {
+            if (username === 'admin') { alert('মূল Admin User মুছে ফেলা যাবে না।'); return; }
             if (confirm(`আপনি কি '${username}' ইউজারটি মুছে ফেলতে চান?`)) {
-                db.ref('users/' + username).remove();
+                try {
+                    await db.ref('users/' + username).remove();
+                    alert('User সফলভাবে মুছে ফেলা হয়েছে।');
+                } catch (err) {
+                    alert('User মুছে ফেলা যায়নি: ' + (err && err.message ? err.message : 'Firebase Database error'));
+                }
             }
         }
 

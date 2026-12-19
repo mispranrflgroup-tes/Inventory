@@ -1,0 +1,32 @@
+{
+  "rules": {
+    ".read": "auth != null",
+    "users": {
+      ".write": "auth != null && auth.token.role === 'master'"
+    },
+    "items": {
+      ".write": "auth != null && auth.token.role === 'master'"
+    },
+    "statusItems": {
+      ".write": "auth != null && auth.token.role === 'master'"
+    },
+    "stocks": {
+      ".write": "auth != null && auth.token.role === 'master'"
+    },
+    "entries": {
+      ".write": "auth != null"
+    },
+    "manualEntries": {
+      ".write": "auth != null"
+    },
+    "itemStatusEntries": {
+      ".write": "auth != null"
+    },
+    "manualStatusEntries": {
+      ".write": "auth != null"
+    },
+    "userHistory": {
+      ".write": "auth != null"
+    }
+  }
+}

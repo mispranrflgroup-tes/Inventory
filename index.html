@@ -3,12 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Live Warehouse Inventory System</title>
+    <meta name="theme-color" content="#ffffff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Warehouse Inventory">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png">
+    <link rel="apple-touch-icon" sizes="192x192" href="/pran-icon-192.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <title>Warehouse Inventory</title>
     
     <!-- Firebase SDKs -->
     <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-auth-compat.js"></script>
 
     <style>
         :root {
@@ -2119,21 +2125,6 @@
 
         firebase.initializeApp(firebaseConfig);
         const db = firebase.database();
-        const auth = firebase.auth();
-        auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => {});
-        let realtimeListenersAttached = false;
-        function attachAuthenticatedRealtimeListeners() {
-            if (realtimeListenersAttached || !auth.currentUser) return;
-            realtimeListenersAttached = true;
-            attachCoreRealtimeListeners();
-            attachHistoryRealtimeListener();
-        }
-        function detachAuthenticatedRealtimeListeners() {
-            if (!realtimeListenersAttached) return;
-            ['users', 'items', 'statusItems', 'manualStatusEntries', 'itemStatusEntries',
-             'stocks', 'entries', 'manualEntries', 'userHistory'].forEach(path => db.ref(path).off());
-            realtimeListenersAttached = false;
-        }
 
         // ================= SECURITY HELPERS =================
         // SHA-256 (fallback used when crypto.subtle is unavailable, e.g. non-HTTPS)
@@ -2278,7 +2269,6 @@
         let userHistoryList = [];
         let itemStatusEntriesList = [];
         let manualStatusEntriesList = [];
-        let manualEntriesList = [];
         function safeStorageGet(storeType, key) {
             try {
                 const st = storeType === 'local' ? window.localStorage : window.sessionStorage;
@@ -2589,141 +2579,139 @@
         }
 
         // --- REALTIME FIREBASE LISTENERS ---
-        function attachCoreRealtimeListeners() {
-            db.ref('users').on('value', (snapshot) => {
-                const data = snapshot.val();
-                if (!data) {
-                    createFirstMasterAdmin();
-                } else {
-                    usersMap = data;
-                    if (currentUser) {
-                        const syncedUser = findUserRecord(currentUser.username);
-                        if (syncedUser) {
-                            currentUser = stripSecrets({ ...currentUser, ...syncedUser });
-                            safeStorageSet('session', 'inv_currentUser', sessionUserJSON(currentUser));
-                            syncProfileMenuUI();
-                            applyUserMenuPermissionsUI();
-                            applyActionPermissionsUI();
-                        }
-                    }
-                    renderAboutMeProfile();
-                    if (currentUser && currentUser.role === 'master') {
-                        renderUsers();
-                        populateUserFilter();
+        db.ref('users').on('value', (snapshot) => {
+            const data = snapshot.val();
+            if (!data) {
+                createFirstMasterAdmin();
+            } else {
+                usersMap = data;
+                if (currentUser) {
+                    const syncedUser = findUserRecord(currentUser.username);
+                    if (syncedUser) {
+                        currentUser = stripSecrets({ ...currentUser, ...syncedUser });
+                        safeStorageSet('session', 'inv_currentUser', sessionUserJSON(currentUser));
+                        syncProfileMenuUI();
+                        applyUserMenuPermissionsUI();
+                        applyActionPermissionsUI();
                     }
                 }
-        
-                refreshActiveRealtimePage();
-            });
-
-            db.ref('items').on('value', (snapshot) => {
-                const data = snapshot.val();
-                itemsList = data ? Object.entries(data).map(([firebaseKey, item]) => ({
-                    firebaseKey,
-                    ...item,
-                    group: (item.group && String(item.group).trim()) ? String(item.group).trim() : 'General'
-                })) : [];
-                populateGroupFilter();
-                populateManualGroupOptions();
-                updateEntryGroupItemsCount();
-                if (currentUser) populateStatusGroupFilter();
-                if (currentUser) {
-                    renderInventorySummary();
+                renderAboutMeProfile();
+                if (currentUser && currentUser.role === 'master') {
+                    renderUsers();
+                    populateUserFilter();
                 }
-                if (currentUser) {
-                    renderMasterItems();
-                    renderStockItems();
-                    renderEntries();
-                }
+            }
         
-                refreshActiveRealtimePage();
-            });
+            refreshActiveRealtimePage();
+        });
 
-            db.ref('statusItems').on('value', (snapshot) => {
-                const data = snapshot.val();
-                statusItemsList = data ? Object.entries(data).map(([firebaseKey, item]) => ({ firebaseKey, ...item, code:String(item.code || '').trim(), name:String(item.name || '').trim(), group:(item.group && String(item.group).trim()) ? String(item.group).trim() : 'General', factor:Number(item.factor)||0 })) : [];
-                statusItemsList.sort(compareItemsAZ);
-                if (currentUser) { populateStatusGroupFilter(); renderStatusMasterItems(); const canUpload=isAdminUser(currentUser); document.querySelectorAll('#statusItemsUploadTab textarea, #statusItemsUploadTab input, #statusItemsUploadTab button').forEach(el=>{el.disabled=!canUpload;}); }
+        db.ref('items').on('value', (snapshot) => {
+            const data = snapshot.val();
+            itemsList = data ? Object.entries(data).map(([firebaseKey, item]) => ({
+                firebaseKey,
+                ...item,
+                group: (item.group && String(item.group).trim()) ? String(item.group).trim() : 'General'
+            })) : [];
+            populateGroupFilter();
+            populateManualGroupOptions();
+            updateEntryGroupItemsCount();
+            if (currentUser) populateStatusGroupFilter();
+            if (currentUser) {
+                renderInventorySummary();
+            }
+            if (currentUser) {
+                renderMasterItems();
+                renderStockItems();
+                renderEntries();
+            }
         
-                refreshActiveRealtimePage();
-            });
+            refreshActiveRealtimePage();
+        });
 
-            db.ref('manualStatusEntries').on('value', snapshot => {
-                const data = snapshot.val();
-                manualStatusEntriesList = data ? Object.entries(data).map(([firebaseKey, entry]) => ({firebaseKey, ...entry})) : [];
-                manualStatusEntriesList.sort((a,b)=>(Number(b.id)||0)-(Number(a.id)||0));
-                if (currentUser) renderManualStatusEntries();
-                refreshActiveRealtimePage();
-            });
-
-            db.ref('itemStatusEntries').on('value', (snapshot) => {
-                const data = snapshot.val();
-                itemStatusEntriesList = data ? Object.entries(data).map(([firebaseKey, entry]) => ({ firebaseKey, ...entry })) : [];
-                itemStatusEntriesList.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
-                if (currentUser) renderItemStatusEntries();
+        db.ref('statusItems').on('value', (snapshot) => {
+            const data = snapshot.val();
+            statusItemsList = data ? Object.entries(data).map(([firebaseKey, item]) => ({ firebaseKey, ...item, code:String(item.code || '').trim(), name:String(item.name || '').trim(), group:(item.group && String(item.group).trim()) ? String(item.group).trim() : 'General', factor:Number(item.factor)||0 })) : [];
+            statusItemsList.sort(compareItemsAZ);
+            if (currentUser) { populateStatusGroupFilter(); renderStatusMasterItems(); const canUpload=isAdminUser(currentUser); document.querySelectorAll('#statusItemsUploadTab textarea, #statusItemsUploadTab input, #statusItemsUploadTab button').forEach(el=>{el.disabled=!canUpload;}); }
         
-                refreshActiveRealtimePage();
-            });
+            refreshActiveRealtimePage();
+        });
 
-            db.ref('stocks').on('value', (snapshot) => {
-                const data = snapshot.val();
-                stockList = data ? Object.entries(data).map(([firebaseKey, s]) => ({
-                    firebaseKey,
-                    code: String(s.code || '').trim(),
-                    name: String(s.name || '').trim(),
-                    stockCtn: Number(s.stockCtn) || 0
-                })) : [];
-                updateSelectedItemStockDisplay();
-                if (currentUser) {
-                    renderStockItems();
-                }
+        db.ref('manualStatusEntries').on('value', snapshot => {
+            const data = snapshot.val();
+            manualStatusEntriesList = data ? Object.entries(data).map(([firebaseKey, entry]) => ({firebaseKey, ...entry})) : [];
+            manualStatusEntriesList.sort((a,b)=>(Number(b.id)||0)-(Number(a.id)||0));
+            if (currentUser) renderManualStatusEntries();
+            refreshActiveRealtimePage();
+        });
+
+        db.ref('itemStatusEntries').on('value', (snapshot) => {
+            const data = snapshot.val();
+            itemStatusEntriesList = data ? Object.entries(data).map(([firebaseKey, entry]) => ({ firebaseKey, ...entry })) : [];
+            itemStatusEntriesList.sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+            if (currentUser) renderItemStatusEntries();
         
-                refreshActiveRealtimePage();
-            });
+            refreshActiveRealtimePage();
+        });
 
-            db.ref('entries').on('value', (snapshot) => {
-                const data = snapshot.val();
-                entriesList = [];
-                if (data) {
-                    Object.keys(data).forEach(key => {
-                        const raw = data[key] || {};
-                        entriesList.push({
-                            firebaseKey: key,
-                            id: Number(raw.id) || 0,
-                            timestamp: String(raw.timestamp || ''),
-                            username: String(raw.username || '').trim(),
-                            userFullName: String(raw.userFullName || raw.username || 'User').trim(),
-                            code: String(raw.code || '').trim(),
-                            name: String(raw.name || '').trim(),
-                            group: String(raw.group || 'General').trim() || 'General',
-                            factor: Number(raw.factor) || 0,
-                            carton: Number(raw.carton) || 0,
-                            pcs: Number(raw.pcs) || 0,
-                            totalPcs: Number(raw.totalPcs) || (((Number(raw.carton) || 0) * (Number(raw.factor) || 0)) + (Number(raw.pcs) || 0))
-                        });
+        db.ref('stocks').on('value', (snapshot) => {
+            const data = snapshot.val();
+            stockList = data ? Object.entries(data).map(([firebaseKey, s]) => ({
+                firebaseKey,
+                code: String(s.code || '').trim(),
+                name: String(s.name || '').trim(),
+                stockCtn: Number(s.stockCtn) || 0
+            })) : [];
+            updateSelectedItemStockDisplay();
+            if (currentUser) {
+                renderStockItems();
+            }
+        
+            refreshActiveRealtimePage();
+        });
+
+        db.ref('entries').on('value', (snapshot) => {
+            const data = snapshot.val();
+            entriesList = [];
+            if (data) {
+                Object.keys(data).forEach(key => {
+                    const raw = data[key] || {};
+                    entriesList.push({
+                        firebaseKey: key,
+                        id: Number(raw.id) || 0,
+                        timestamp: String(raw.timestamp || ''),
+                        username: String(raw.username || '').trim(),
+                        userFullName: String(raw.userFullName || raw.username || 'User').trim(),
+                        code: String(raw.code || '').trim(),
+                        name: String(raw.name || '').trim(),
+                        group: String(raw.group || 'General').trim() || 'General',
+                        factor: Number(raw.factor) || 0,
+                        carton: Number(raw.carton) || 0,
+                        pcs: Number(raw.pcs) || 0,
+                        totalPcs: Number(raw.totalPcs) || (((Number(raw.carton) || 0) * (Number(raw.factor) || 0)) + (Number(raw.pcs) || 0))
                     });
-                    entriesList.sort((a, b) => b.id - a.id);
-                }
-                if (currentUser) {
-                    renderEntries();
-                    renderManualEntries();
-                    renderInventorySummary();
-                    updateEntryGroupItemsCount();
-                }
+                });
+                entriesList.sort((a, b) => b.id - a.id);
+            }
+            if (currentUser) {
+                renderEntries();
+                renderManualEntries();
+                renderInventorySummary();
+                updateEntryGroupItemsCount();
+            }
         
-                refreshActiveRealtimePage();
-            });
+            refreshActiveRealtimePage();
+        });
 
-            db.ref('manualEntries').on('value', (snapshot) => {
-                const data = snapshot.val();
-                manualEntriesList = data ? Object.entries(data).map(([firebaseKey, v]) => ({ firebaseKey, ...v })) : [];
-                manualEntriesList.sort((a,b) => (Number(b.id)||0) - (Number(a.id)||0));
-                if (currentUser) { renderManualEntries(); populateManualGroupOptions(); }
+        let manualEntriesList = [];
+        db.ref('manualEntries').on('value', (snapshot) => {
+            const data = snapshot.val();
+            manualEntriesList = data ? Object.entries(data).map(([firebaseKey, v]) => ({ firebaseKey, ...v })) : [];
+            manualEntriesList.sort((a,b) => (Number(b.id)||0) - (Number(a.id)||0));
+            if (currentUser) { renderManualEntries(); populateManualGroupOptions(); }
         
-                refreshActiveRealtimePage();
-            });
-
-        }
+            refreshActiveRealtimePage();
+        });
 
         function detectClientDeviceInfo() {
             const ua = navigator.userAgent || '';
@@ -2744,40 +2732,37 @@
             return `${platform} · ${browser}`;
         }
 
-        function attachHistoryRealtimeListener() {
-            db.ref('userHistory').on('value', (snapshot) => {
-                const data = snapshot.val();
-                userHistoryList = [];
-                if (data) {
-                    Object.keys(data).forEach(key => {
-                        const raw = data[key] || {};
-                        const loginTs = Number(raw.loginTs) || 0;
-                        const logoutTs = raw.logoutTs ? Number(raw.logoutTs) : null;
-                        userHistoryList.push({
-                            firebaseKey: key,
-                            username: String(raw.username || '').trim(),
-                            userFullName: String(raw.userFullName || raw.username || 'User').trim(),
-                            role: String(raw.role || 'staff').trim(),
-                            deviceInfo: String(raw.deviceInfo || 'Web Session').trim(),
-                            loginTs: loginTs,
-                            loginTimeStr: String(raw.loginTimeStr || (loginTs ? formatHistoryDateTime(loginTs) : '-')),
-                            logoutTs: logoutTs,
-                            logoutTimeStr: logoutTs ? String(raw.logoutTimeStr || formatHistoryDateTime(logoutTs)) : null,
-                            durationSec: typeof raw.durationSec === 'number' ? raw.durationSec : null,
-                            forcedLogoutByAdmin: !!raw.forcedLogoutByAdmin
-                        });
+        db.ref('userHistory').on('value', (snapshot) => {
+            const data = snapshot.val();
+            userHistoryList = [];
+            if (data) {
+                Object.keys(data).forEach(key => {
+                    const raw = data[key] || {};
+                    const loginTs = Number(raw.loginTs) || 0;
+                    const logoutTs = raw.logoutTs ? Number(raw.logoutTs) : null;
+                    userHistoryList.push({
+                        firebaseKey: key,
+                        username: String(raw.username || '').trim(),
+                        userFullName: String(raw.userFullName || raw.username || 'User').trim(),
+                        role: String(raw.role || 'staff').trim(),
+                        deviceInfo: String(raw.deviceInfo || 'Web Session').trim(),
+                        loginTs: loginTs,
+                        loginTimeStr: String(raw.loginTimeStr || (loginTs ? formatHistoryDateTime(loginTs) : '-')),
+                        logoutTs: logoutTs,
+                        logoutTimeStr: logoutTs ? String(raw.logoutTimeStr || formatHistoryDateTime(logoutTs)) : null,
+                        durationSec: typeof raw.durationSec === 'number' ? raw.durationSec : null,
+                        forcedLogoutByAdmin: !!raw.forcedLogoutByAdmin
                     });
-                    userHistoryList.sort((a, b) => (b.loginTs || 0) - (a.loginTs || 0));
-                }
-                if (currentUser) {
-                    populateHistoryUserFilter();
-                    renderUserHistory();
-                }
+                });
+                userHistoryList.sort((a, b) => (b.loginTs || 0) - (a.loginTs || 0));
+            }
+            if (currentUser) {
+                populateHistoryUserFilter();
+                renderUserHistory();
+            }
         
-                refreshActiveRealtimePage();
-            });
-
-        }
+            refreshActiveRealtimePage();
+        });
 
         function formatHistoryDateTime(ts) {
             if (!ts) return '-';
@@ -2935,7 +2920,19 @@
                 safeStorageRemove('local', PENDING_SESSION_STORAGE_KEY);
             }
 
-
+            if (isBeacon && firebaseConfig.databaseURL && typeof fetch === 'function') {
+                try {
+                    // sendBeacon can only POST, which makes Firebase create a NEW child instead of updating
+                    // the session. A keepalive PATCH request updates the existing session record.
+                    const url = `${firebaseConfig.databaseURL.replace(/\/$/, '')}/userHistory/${encodeURIComponent(sKey)}.json`;
+                    fetch(url, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                        keepalive: true
+                    }).catch(() => {});
+                } catch (_) {}
+            }
             return db.ref('userHistory/' + sKey).update(payload).catch(() => {});
         }
 
@@ -3007,12 +3004,13 @@
             loadDashboard();
         }
 
-        async function handleLogin(e) {
+        function handleLogin(e) {
             if (e && e.preventDefault) e.preventDefault();
             const uEl = document.getElementById('loginUsername');
             const pEl = document.getElementById('loginPassword');
             const errEl = document.getElementById('loginError');
             const submitBtn = document.getElementById('loginSubmitBtn');
+
             const u = uEl ? uEl.value.trim() : '';
             const p = pEl ? pEl.value.trim() : '';
 
@@ -3020,40 +3018,53 @@
                 if (errEl) errEl.innerText = 'Username এবং Password দিন!';
                 return;
             }
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.textContent = 'Checking...';
-            }
-            if (errEl) errEl.innerText = 'নিরাপদভাবে Login যাচাই করা হচ্ছে...';
 
-            try {
-                const response = await fetch('/api/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ username: u, password: p })
-                });
-                const result = await response.json().catch(() => ({}));
-                if (!response.ok || !result.customToken || !result.user) {
-                    throw new Error(result.error || 'ভুল Username অথবা Password!');
+            const checkRecord = (rec) => rec ? verifyUserPassword(rec, p) : Promise.resolve(false);
+            const localRecord = findUserRecord(u);
+
+            checkRecord(localRecord).then((okLocal) => {
+                if (okLocal) {
+                    completeLoginWithUser(localRecord);
+                    return null;
                 }
 
-                await auth.signInWithCustomToken(result.customToken);
-                attachAuthenticatedRealtimeListeners();
-                usersMap[result.user.username] = result.user;
-                completeLoginWithUser(result.user);
-            } catch (err) {
-                if (errEl) {
-                    const message = String(err && err.message || '');
-                    errEl.innerText = message.includes('permission') || message.includes('PERMISSION')
-                        ? 'Firebase Database Rules-এ Auth access চালু করা হয়নি। নির্দেশিকার Rules বসিয়ে Save করুন।'
-                        : (message || 'Login করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
-                }
-            } finally {
                 if (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = 'Login';
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = 'Checking...';
                 }
-            }
+                if (errEl) errEl.innerText = 'ডাটাবেস যাচাই করা হচ্ছে...';
+
+                const timeoutPromise = new Promise((_, reject) => {
+                    setTimeout(() => reject(new Error('Connection timeout')), 5000);
+                });
+
+                return Promise.race([db.ref('users').once('value'), timeoutPromise])
+                    .then((snap) => {
+                        const remoteUsers = (snap && typeof snap.val === 'function' ? snap.val() : null) || {};
+                        if (Object.keys(remoteUsers).length > 0) {
+                            usersMap = remoteUsers;
+                        }
+                        const matched = findUserRecord(u);
+                        return checkRecord(matched).then((ok) => {
+                            if (ok) {
+                                completeLoginWithUser(matched);
+                            } else if (errEl) {
+                                errEl.innerText = 'ভুল Username অথবা Password!';
+                            }
+                        });
+                    })
+                    .catch((err) => {
+                        if (errEl) {
+                            errEl.innerText = 'ডাটাবেস সংযোগে সমস্যা: ' + (err && err.message ? err.message : 'Network error');
+                        }
+                    })
+                    .finally(() => {
+                        if (submitBtn) {
+                            submitBtn.disabled = false;
+                            submitBtn.textContent = 'Login';
+                        }
+                    });
+            });
         }
 
         function logout(isAdminForced = false) {
@@ -3085,8 +3096,6 @@
             document.getElementById('loginUsername').value = '';
             document.getElementById('loginPassword').value = '';
             syncProfileMenuUI();
-            detachAuthenticatedRealtimeListeners();
-            auth.signOut().catch(() => {});
         }
 
         const ALL_MENU_OPTIONS = [
@@ -6026,7 +6035,7 @@
             return '<div class="perm-tags-wrap">' + chips.join('') + '</div>';
         }
 
-        async function createNewUser(e) {
+        function createNewUser(e) {
             e.preventDefault();
             const fullName = document.getElementById('newFullName').value.trim();
             const username = document.getElementById('newUsername').value.trim();
@@ -6049,25 +6058,16 @@
                 return;
             }
 
-            const submitButton = e.submitter || document.querySelector('#userCreateForm button[type="submit"]');
-            if (submitButton) submitButton.disabled = true;
-            try {
-                const cred = await makeCredential(password);
-                await db.ref('users/' + username).set({ username, passwordHash: cred.hash, passwordSalt: cred.salt, fullName, role, allowedMenus, menuActionPermissions, canViewStockCtn });
-                document.getElementById('newFullName').value = '';
-                document.getElementById('newUsername').value = '';
-                document.getElementById('newPassword').value = '';
-                document.getElementById('newUserRole').value = 'staff';
-                setCheckedMenus('newUserMenuPerm', ['entryTab']);
-                setMenuActionCheckboxes('newUserMenuActionPerm', null);
-                syncAllMenuActionRows('newUserMenuPerm');
-                document.getElementById('newUserCanViewStockCtn').checked = false;
-                alert('নতুন ইউজার ও মেনু ভিত্তিক পারমিশন সফলভাবে সেভ হয়েছে!');
-            } catch (err) {
-                alert('নতুন User সেভ হয়নি: ' + (err && err.message ? err.message : 'Firebase Database error'));
-            } finally {
-                if (submitButton) submitButton.disabled = false;
-            }
+            makeCredential(password).then(cred => db.ref('users/' + username).set({ username, passwordHash: cred.hash, passwordSalt: cred.salt, fullName, role, allowedMenus, menuActionPermissions, canViewStockCtn }));
+            document.getElementById('newFullName').value = '';
+            document.getElementById('newUsername').value = '';
+            document.getElementById('newPassword').value = '';
+            document.getElementById('newUserRole').value = 'staff';
+            setCheckedMenus('newUserMenuPerm', ['entryTab']);
+            setMenuActionCheckboxes('newUserMenuActionPerm', null);
+            syncAllMenuActionRows('newUserMenuPerm');
+            document.getElementById('newUserCanViewStockCtn').checked = false;
+            alert('নতুন ইউজার ও মেনু ভিত্তিক পারমিশন সফলভাবে সেভ হয়েছে!');
         }
 
         function renderUsers() {
@@ -6106,7 +6106,7 @@
             document.getElementById('editUserModal').style.display = 'flex';
         }
 
-        async function saveEditedUser() {
+        function saveEditedUser() {
             const username = document.getElementById('editUserOriginalUsername').value;
             const fullName = document.getElementById('editUserFullName').value.trim();
             const password = document.getElementById('editUserPassword').value.trim();
@@ -6124,9 +6124,7 @@
             const credPromise = password
                 ? makeCredential(password).then(c => ({ passwordHash: c.hash, passwordSalt: c.salt, password: null }))
                 : Promise.resolve({});
-            try {
-                const extra = await credPromise;
-                await db.ref('users/' + username).update({ ...baseUpdate, ...extra });
+            credPromise.then(extra => db.ref('users/' + username).update({ ...baseUpdate, ...extra })).then(() => {
                 if (currentUser && currentUser.username === username) {
                     currentUser = { ...currentUser, fullName, role, allowedMenus, menuActionPermissions, canViewStockCtn };
                     safeStorageSet('session', 'inv_currentUser', sessionUserJSON(currentUser));
@@ -6137,22 +6135,13 @@
                     renderMasterItems();
                     renderStockItems();
                 }
-                closeModal('editUserModal');
-                alert('User Permission সফলভাবে আপডেট হয়েছে।');
-            } catch (err) {
-                alert('User Permission আপডেট হয়নি: ' + (err && err.message ? err.message : 'Firebase Database error'));
-            }
+            });
+            closeModal('editUserModal');
         }
 
-        async function deleteUser(username) {
-            if (username === 'admin') { alert('মূল Admin User মুছে ফেলা যাবে না।'); return; }
+        function deleteUser(username) {
             if (confirm(`আপনি কি '${username}' ইউজারটি মুছে ফেলতে চান?`)) {
-                try {
-                    await db.ref('users/' + username).remove();
-                    alert('User সফলভাবে মুছে ফেলা হয়েছে।');
-                } catch (err) {
-                    alert('User মুছে ফেলা যায়নি: ' + (err && err.message ? err.message : 'Firebase Database error'));
-                }
+                db.ref('users/' + username).remove();
             }
         }
 
@@ -6396,19 +6385,9 @@
             }
         }
 
-        auth.onAuthStateChanged((firebaseUser) => {
-            if (firebaseUser) {
-                attachAuthenticatedRealtimeListeners();
-                if (currentUser) {
-                    loadDashboard(true); // page reload হলে আগের পেজেই থাকবে
-                }
-            } else if (currentUser) {
-                currentUser = null;
-                safeStorageRemove('session', 'inv_currentUser');
-                document.getElementById('loginSection').classList.remove('hidden');
-                document.getElementById('dashboardSection').classList.add('hidden');
-            }
-        });
+        if (currentUser) {
+            loadDashboard(true); // page reload হলে আগের পেজেই থাকবে
+        }
     </script>
 
     <!-- Manual Entry Edit Modal -->

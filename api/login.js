@@ -1,4 +1,3 @@
-
 const crypto = require("crypto");
 const admin = require("firebase-admin");
 
@@ -22,7 +21,7 @@ function getAdminApp() {
   const projectId = process.env.FIREBASE_PROJECT_ID || serviceAccount.project_id;
   const databaseURL = process.env.FIREBASE_DATABASE_URL;
   if (!projectId || !databaseURL) {
-    throw new Error("Firebase configuration is missing");
+    throw new Error("FIREBASE_PROJECT_ID or FIREBASE_DATABASE_URL is missing");
   }
 
   return admin.initializeApp({
@@ -39,26 +38,20 @@ function safeEqual(a, b) {
 
 function verifyPassword(record, password) {
   const pw = String(password).trim();
-
   if (record.passwordHash && record.passwordSalt) {
     const hash = crypto.createHash("sha256")
       .update(String(record.passwordSalt) + ":" + pw, "utf8")
       .digest("hex");
     return safeEqual(hash, record.passwordHash);
   }
-
   if (record.password !== undefined && record.password !== null) {
     return safeEqual(String(record.password).trim(), pw);
   }
-
   return false;
 }
 
 function makePublicUser(record, username) {
-  const user = {
-    ...record,
-    username: String(record.username || username).trim()
-  };
+  const user = { ...record, username: String(record.username || username).trim() };
   delete user.password;
   delete user.passwordHash;
   delete user.passwordSalt;
@@ -75,10 +68,7 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const body = typeof req.body === "string"
-      ? JSON.parse(req.body)
-      : (req.body || {});
-
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     const username = String(body.username || "").trim();
     const password = String(body.password || "").trim();
 
@@ -90,13 +80,8 @@ module.exports = async function handler(req, res) {
     const db = admin.database(app);
     const snapshot = await db.ref("users").once("value");
     const users = snapshot.val() || {};
-
-    const keys = Object.keys(users);
-    const key = keys.find(k =>
-      k.toLowerCase() === username.toLowerCase()
-    ) || keys.find(k =>
-      String((users[k] || {}).username || "").toLowerCase() === username.toLowerCase()
-    );
+    const key = Object.keys(users).find(k => k.toLowerCase() === username.toLowerCase()) ||
+      Object.keys(users).find(k => String((users[k] || {}).username || "").toLowerCase() === username.toLowerCase());
 
     if (!key || !users[key] || !verifyPassword(users[key], password)) {
       return res.status(401).json({ error: "ভুল Username অথবা Password!" });
@@ -106,23 +91,14 @@ module.exports = async function handler(req, res) {
     const canonicalUsername = String(record.username || key).trim();
     const role = String(record.role || "staff").trim();
 
+    // Upgrade old plain-text credentials to the same salted SHA-256 format used by the existing app.
     if ((!record.passwordHash || !record.passwordSalt) && record.password != null) {
       const salt = crypto.randomBytes(16).toString("hex");
-      const hash = crypto.createHash("sha256")
-        .update(salt + ":" + password, "utf8")
-        .digest("hex");
-
-      await db.ref("users/" + key).update({
-        passwordHash: hash,
-        passwordSalt: salt,
-        password: null
-      });
+      const hash = crypto.createHash("sha256").update(salt + ":" + password, "utf8").digest("hex");
+      await db.ref("users/" + key).update({ passwordHash: hash, passwordSalt: salt, password: null });
     }
 
-    const uid = "inventory_" + crypto.createHash("sha256")
-      .update(canonicalUsername.toLowerCase())
-      .digest("hex").slice(0, 32);
-
+    const uid = "inventory_" + crypto.createHash("sha256").update(canonicalUsername.toLowerCase()).digest("hex").slice(0, 32);
     const customToken = await admin.auth(app).createCustomToken(uid, {
       username: canonicalUsername,
       role
@@ -132,11 +108,8 @@ module.exports = async function handler(req, res) {
       customToken,
       user: makePublicUser(record, canonicalUsername)
     });
-
   } catch (error) {
     console.error("Inventory login API error:", error && error.message);
-    return res.status(500).json({
-      error: "Server configuration error. Vercel Environment Variables যাচাই করুন।"
-    });
+    return res.status(500).json({ error: "Server configuration error. Vercel Environment Variables যাচাই করুন।" });
   }
 };

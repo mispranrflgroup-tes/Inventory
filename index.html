@@ -2649,7 +2649,7 @@
                 const data = snapshot.val();
                 statusItemsList = data ? Object.entries(data).map(([firebaseKey, item]) => ({ firebaseKey, ...item, code:String(item.code || '').trim(), name:String(item.name || '').trim(), group:(item.group && String(item.group).trim()) ? String(item.group).trim() : 'General', factor:Number(item.factor)||0 })) : [];
                 statusItemsList.sort(compareItemsAZ);
-                if (currentUser) { populateStatusGroupFilter(); renderStatusMasterItems(); const canUpload=isAdminUser(currentUser); document.querySelectorAll('#statusItemsUploadTab textarea, #statusItemsUploadTab input, #statusItemsUploadTab button').forEach(el=>{el.disabled=!canUpload;}); }
+                if (currentUser) { populateStatusGroupFilter(); renderStatusMasterItems(); const canUpload=canManageMasterData(currentUser); document.querySelectorAll('#statusItemsUploadTab textarea, #statusItemsUploadTab input, #statusItemsUploadTab button').forEach(el=>{el.disabled=!canUpload;}); }
         
                 refreshActiveRealtimePage();
             });
@@ -3246,6 +3246,7 @@
         function getMenuActionPerm(menuScope, actionType, userObj = currentUser) {
             if (!userObj) return false;
             if (isAdminUser(userObj)) return true;
+            if (canManageMasterData(userObj) && ['itemsTab', 'stockTab', 'statusItemsUploadTab'].includes(menuScope)) return true;
             const scopeKey = PERM_SCOPES.includes(menuScope) ? menuScope : 'general';
             const map = getUserMenuActionMap(userObj);
             return Boolean(map[scopeKey] && map[scopeKey][actionType]);
@@ -3260,7 +3261,7 @@
         }
 
         function canManageMasterData(userObj = currentUser) {
-            return isAdminUser(userObj);
+            return Boolean(userObj) && (isAdminUser(userObj) || String(userObj.role || '').trim().toLowerCase() === 'master');
         }
 
         function canViewInventoryStockCtn(userObj = currentUser) {
@@ -3367,7 +3368,7 @@
             applyActionPermissionsUI();
             applyInventoryStockCtnPermissionUI();
             renderStatusMasterItems();
-            document.querySelectorAll('#statusItemsUploadTab textarea, #statusItemsUploadTab input, #statusItemsUploadTab button').forEach(el=>{el.disabled=!isAdminUser(currentUser);});
+            document.querySelectorAll('#statusItemsUploadTab textarea, #statusItemsUploadTab input, #statusItemsUploadTab button').forEach(el=>{el.disabled=!canManageMasterData(currentUser);});
 
             const masterElements = document.querySelectorAll('.master-only');
             renderMasterItems();
@@ -3445,7 +3446,7 @@
         }
 
         function editStatusMasterItem(firebaseKey) {
-            if(!currentUser || !isAdminUser(currentUser)){alert('শুধুমাত্র Admin আইটেম Edit করতে পারবেন!');return;}
+            if(!currentUser || !canManageMasterData(currentUser)){alert('শুধুমাত্র Admin/Master আইটেম Edit করতে পারবেন!');return;}
             const item=statusItemsList.find(i=>i.firebaseKey===firebaseKey); if(!item)return;
             document.getElementById('editStatusItemOriginalKey').value=firebaseKey;
             document.getElementById('editStatusItemCode').value=item.code||'';
@@ -3456,7 +3457,7 @@
         }
 
         function saveEditedStatusMasterItem() {
-            if(!currentUser || !isAdminUser(currentUser)){alert('শুধুমাত্র Admin আইটেম Edit করতে পারবেন!');return;}
+            if(!currentUser || !canManageMasterData(currentUser)){alert('শুধুমাত্র Admin/Master আইটেম Edit করতে পারবেন!');return;}
             const originalKey=document.getElementById('editStatusItemOriginalKey').value;
             const code=document.getElementById('editStatusItemCode').value.trim();
             const name=document.getElementById('editStatusItemName').value.trim();
@@ -3472,7 +3473,7 @@
         }
 
         function deleteStatusMasterItem(firebaseKey) {
-            if(!currentUser || !isAdminUser(currentUser)){alert('শুধুমাত্র Admin আইটেম Delete করতে পারবেন!');return;}
+            if(!currentUser || !canManageMasterData(currentUser)){alert('শুধুমাত্র Admin/Master আইটেম Delete করতে পারবেন!');return;}
             if(!confirm('এই Item Status আইটেমটি মুছে ফেলতে চান?'))return;
             db.ref('statusItems/'+firebaseKey).remove().catch(err=>alert('Delete করতে সমস্যা হয়েছে: '+err.message));
         }
@@ -3526,7 +3527,7 @@
         }
 
         function saveStatusItemsRows(rows) {
-            if(!currentUser || !isAdminUser(currentUser)){alert('শুধুমাত্র Admin এই তালিকায় আইটেম আপলোড করতে পারবেন!');return;}
+            if(!currentUser || !canManageMasterData(currentUser)){alert('শুধুমাত্র Admin/Master এই তালিকায় আইটেম আপলোড করতে পারবেন!');return;}
             if(!rows.length){alert('সঠিক Code, Item Name ও Group ডাটা পাওয়া যায়নি!');return;}
             const updates={}; rows.forEach(item=>{updates[sanitizeFirebaseKey(item.code)]={code:item.code,name:item.name,group:item.group,factor:Number(item.factor)||0,status:['Short-Date','Slow-Moving','Non-Moving'].includes(item.status)?item.status:'Non-Moving'};});
             db.ref('statusItems').update(updates).then(()=>{
@@ -3537,8 +3538,8 @@
 
         function addSingleStatusItem(e) {
             e.preventDefault();
-            if (!currentUser || !isAdminUser(currentUser)) {
-                alert('শুধুমাত্র Admin নতুন Item Status আইটেম যোগ করতে পারবেন!');
+            if (!currentUser || !canManageMasterData(currentUser)) {
+                alert('শুধুমাত্র Admin/Master নতুন Item Status আইটেম যোগ করতে পারবেন!');
                 return;
             }
             const code = document.getElementById('newStatusItemCode').value.trim();
